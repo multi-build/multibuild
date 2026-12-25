@@ -465,6 +465,37 @@ macOS / Linux differences:
 * https://github.com/python-pillow/Pillow-wheels
 * https://github.com/MacPython/h5py-wheels
 
+*****************************
+Checking downloaded libraries
+*****************************
+
+To check the SHA-256 of a library's archive before it is unpacked, set
+``<NAME>_HASH``. If the hash is different, the build stops. If the variable is
+not set, the archive is not checked. For example::
+
+    LIBPNG_VERSION=1.6.50
+    LIBPNG_HASH=708f4398f996325819936d447f982e0db90b6b8212b7507e7672ea232210949a
+
+For Linux builds in Docker, set the variables in ``env_vars.sh`` or
+``config.sh``, because other environment variables don't reach the container.
+
+``<NAME>`` is the same as in the ``<NAME>_VERSION`` variable in
+``multibuild/library_builders.sh``, except for:
+
+* ``YAML_HASH``, used with ``LIBYAML_VERSION``
+* ``LIBLZF_HASH``, used with ``LZF_VERSION``
+* ``OPENSSL_HASH``, used with ``OPENSSL_ROOT``. This has a default value, so
+  change both variables together.
+
+If you call ``build_simple`` or ``build_github`` yourself, ``<NAME>`` is the
+library name in upper case, with ``_`` instead of any character that isn't a
+letter or a digit. For example, ``ZLIB_NG_HASH`` for
+``build_github zlib-ng/zlib-ng 2.3.3``. If you call ``fetch_unpack`` yourself,
+pass the hash as the third argument.
+
+OpenBLAS, and libraries that are installed with a package manager, are not
+checked.
+
 **********************
 Multibuild development
 **********************

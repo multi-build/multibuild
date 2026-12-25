@@ -246,19 +246,49 @@ function install_rsync {
     fi
 }
 
+function check_sha256sum {
+    # Return 1 if the SHA-256 of a file is not the expected one
+    local fname=$1
+    if [ -z "$fname" ]; then echo "Need path"; exit 1; fi
+    local sha256=$(echo "$2" | tr '[:upper:]' '[:lower:]')
+    if [ -z "$sha256" ]; then echo "Need SHA256 hash"; exit 1; fi
+    local cmd=sha256sum
+    if [ -z "$(type -P sha256sum)" ]; then cmd="shasum -a 256"; fi
+    # Don't use the "-c" option. On macOS, "sha256sum -c" only gives a warning
+    # if the expected hash is malformed.
+    local actual=$($cmd < "$fname")
+    actual=${actual%% *}
+    if [ "$actual" != "$sha256" ]; then
+        echo "$fname: SHA-256 is $actual, but expected $sha256"
+        return 1
+    fi
+    echo "$fname: SHA-256 OK"
+}
+
+function get_lib_hash {
+    # Echo the value of <NAME>_HASH for a library name, if it is set
+    # For example, LIBPNG_HASH for libpng, or ZLIB_NG_HASH for zlib-ng
+    local var=$(echo "${1//[^[:alnum:]]/_}_hash" | tr '[:lower:]' '[:upper:]')
+    # Variable names can't start with a digit
+    if [[ $var != [0-9]* ]]; then echo "${!var}"; fi
+}
+
 function fetch_unpack {
     # Fetch input archive name from input URL
     # Parameters
     #    url - URL from which to fetch archive
     #    archive_fname (optional) archive name
+    #    sha256 (optional) expected SHA-256 of the archive
     #
     # Echos unpacked directory and file names.
     #
     # If `archive_fname` not specified then use basename from `url`
     # If `archive_fname` already present at download location, use that instead.
+    # If `sha256` is specified, exit without unpacking if it doesn't match.
     local url=$1
     if [ -z "$url" ];then echo "url not defined"; exit 1; fi
     local archive_fname=${2:-$(basename $url)}
+    local sha256=$3
     local arch_sdir="${ARCHIVE_SDIR:-archives}"
     if [ -z "$IS_MACOS" ]; then
         local extension=${archive_fname##*.}
@@ -279,6 +309,10 @@ function fetch_unpack {
             # Otherwise download it.
             curl -L $url > $out_archive
         fi
+    fi
+    if [ -n "$sha256" ]; then
+        # Use stderr, because stdout is used for the unpacked names.
+        check_sha256sum "$out_archive" "$sha256" >&2 || exit 1
     fi
     # Unpack archive, refreshing contents, echoing dir and file
     # names.

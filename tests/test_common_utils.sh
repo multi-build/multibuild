@@ -110,3 +110,44 @@ cmd_notexit good_cmd || ingest
 # Crudest possible check for get_distutils_platform
 expected=$(python -c "import distutils.util as du; print(du.get_platform())")
 [ "$(get_distutils_platform)" == "$expected" ] || ingest "bad distutils platform"
+
+# Test finding the hash for a library name
+[ "$(LIBPNG_HASH=abc get_lib_hash libpng)" == "abc" ] || ingest "get_lib_hash libpng"
+[ "$(ZLIB_NG_HASH=abc get_lib_hash zlib-ng)" == "abc" ] || ingest "get_lib_hash zlib-ng"
+[ "$(get_lib_hash not-set)" == "" ] || ingest "get_lib_hash not-set"
+[ "$(get_lib_hash 7zip)" == "" ] || ingest "get_lib_hash 7zip"
+
+# Test checking the hash of an archive in fetch_unpack
+function make_archive {
+    # Create an archive, containing a file with the given text
+    mkdir -p $(dirname $1) hash_pkg-1.0
+    echo "$2" > hash_pkg-1.0/contents
+    tar -czf $1 hash_pkg-1.0
+    rm -r hash_pkg-1.0
+}
+
+function fetch_pkg {
+    # Fetch and unpack the archive in tmp_hash, checking for the given hash
+    (cd tmp_hash && ARCHIVE_SDIR=archives && fetch_unpack "file://$PWD/hash_pkg-1.0.tar.gz" "" "$1")
+}
+
+rm_mkdir tmp_hash
+make_archive tmp_hash/hash_pkg-1.0.tar.gz good
+good_hash=$(python -c "import hashlib; print(hashlib.sha256(open('tmp_hash/hash_pkg-1.0.tar.gz', 'rb').read()).hexdigest())")
+wrong_hash=$(printf '%064d' 0)
+
+expect_return 1 fetch_pkg $wrong_hash || ingest "wrong hash"
+[ ! -e tmp_hash/hash_pkg-1.0 ] || ingest "unpacked with wrong hash"
+expect_return 1 fetch_pkg ${good_hash:1} || ingest "hash that is too short"
+[ ! -e tmp_hash/hash_pkg-1.0 ] || ingest "unpacked with hash that is too short"
+# Only the unpacked directory should be in the output
+[ "$(fetch_pkg $good_hash)" == "hash_pkg-1.0" ] || ingest "right hash"
+[ "$(cat tmp_hash/hash_pkg-1.0/contents)" == "good" ] || ingest "not unpacked with right hash"
+[ "$(fetch_pkg)" == "hash_pkg-1.0" ] || ingest "no hash"
+
+# An archive that has already been downloaded should also be checked
+make_archive tmp_hash/archives/hash_pkg-1.0.tar.gz bad
+expect_return 1 fetch_pkg $good_hash || ingest "wrong archive in archive directory"
+[ "$(cat tmp_hash/hash_pkg-1.0/contents)" == "good" ] || ingest "unpacked wrong archive"
+[ "$(fetch_pkg)" == "hash_pkg-1.0" ] || ingest "no hash with archive in archive directory"
+rm -r tmp_hash
