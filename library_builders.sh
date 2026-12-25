@@ -56,6 +56,7 @@ function build_simple {
     # Example: build_simple libpng $LIBPNG_VERSION \
     #               https://download.sourceforge.net/libpng tar.gz \
     #               --additional --configure --arguments
+    # Checks the archive against LIBPNG_HASH, if it is set
     local name=$1
     local version=$2
     local url=$3
@@ -66,7 +67,7 @@ function build_simple {
     fi
     local name_version="${name}-${version}"
     local archive=${name_version}.${ext}
-    fetch_unpack $url/$archive
+    fetch_unpack $url/$archive "" "$(get_lib_hash $name)"
     (cd $name_version \
         && ./configure --prefix=$BUILD_PREFIX $HOST_CONFIGURE_FLAGS $configure_args \
         && make -j4 \
@@ -76,6 +77,7 @@ function build_simple {
 
 function build_github {
     # Example: build_github fredrik-johansson/arb 2.11.1
+    # Checks the archive against ARB_HASH, if it is set
     local path=$1
     local tag_name=$2
     local configure_args=${@:3}
@@ -83,7 +85,8 @@ function build_github {
     if [ -e "${name}-stamp" ]; then
         return
     fi
-    local out_dir=$(fetch_unpack "https://github.com/${path}/archive/${tag_name}.tar.gz")
+    local out_dir
+    out_dir=$(fetch_unpack "https://github.com/${path}/archive/${tag_name}.tar.gz" "" "$(get_lib_hash $name)")
     (cd $out_dir \
         && ./configure --prefix=$BUILD_PREFIX $HOST_CONFIGURE_FLAGS $configure_args \
         && make -j4 \
@@ -154,7 +157,7 @@ function build_new_zlib {
 
 function build_jpeg {
     if [ -e jpeg-stamp ]; then return; fi
-    fetch_unpack http://ijg.org/files/jpegsrc.v${JPEG_VERSION}.tar.gz
+    fetch_unpack http://ijg.org/files/jpegsrc.v${JPEG_VERSION}.tar.gz "" "$JPEG_HASH"
     (cd jpeg-${JPEG_VERSION} \
         && ./configure --prefix=$BUILD_PREFIX $HOST_CONFIGURE_FLAGS \
         && make -j4 \
@@ -165,7 +168,7 @@ function build_jpeg {
 function build_libjpeg_turbo {
     if [ -e jpeg-stamp ]; then return; fi
     local cmake=$(get_modern_cmake)
-    fetch_unpack https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${JPEGTURBO_VERSION}/libjpeg-turbo-${JPEGTURBO_VERSION}.tar.gz
+    fetch_unpack https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${JPEGTURBO_VERSION}/libjpeg-turbo-${JPEGTURBO_VERSION}.tar.gz "" "$JPEGTURBO_HASH"
     (cd libjpeg-turbo-${JPEGTURBO_VERSION} \
         && $cmake -G"Unix Makefiles" -DCMAKE_INSTALL_PREFIX=$BUILD_PREFIX \
             -DCMAKE_INSTALL_LIBDIR=$BUILD_PREFIX/lib -DCMAKE_INSTALL_NAME_DIR=$BUILD_PREFIX/lib \
@@ -185,7 +188,7 @@ function build_libpng {
 function build_bzip2 {
     if [ -n "$IS_MACOS" ]; then return; fi  # OSX has bzip2 libs already
     if [ -e bzip2-stamp ]; then return; fi
-    fetch_unpack https://mirrors.kernel.org/sourceware/bzip2/bzip2-${BZIP2_VERSION}.tar.gz
+    fetch_unpack https://mirrors.kernel.org/sourceware/bzip2/bzip2-${BZIP2_VERSION}.tar.gz "" "$BZIP2_HASH"
     (cd bzip2-${BZIP2_VERSION} \
         && make -f Makefile-libbz2_so \
         && make install PREFIX=$BUILD_PREFIX)
@@ -237,7 +240,8 @@ function build_openjpeg {
     if [ $(lex_ver $OPENJPEG_VERSION) -lt $(lex_ver 2.1.1) ]; then
         archive_prefix="version."
     fi
-    local out_dir=$(fetch_unpack https://github.com/uclouvain/openjpeg/archive/${archive_prefix}${OPENJPEG_VERSION}.tar.gz)
+    local out_dir
+    out_dir=$(fetch_unpack https://github.com/uclouvain/openjpeg/archive/${archive_prefix}${OPENJPEG_VERSION}.tar.gz "" "$OPENJPEG_HASH")
     (cd $out_dir \
         && $cmake -DCMAKE_INSTALL_PREFIX=$BUILD_PREFIX -DCMAKE_INSTALL_LIBDIR=$BUILD_PREFIX/lib -DCMAKE_INSTALL_NAME_DIR=$BUILD_PREFIX/lib $HOST_CMAKE_FLAGS . \
         && make -j4 \
@@ -263,7 +267,7 @@ function build_giflib {
         fi
         local name_version="${name}-${version}"
         local archive=${name_version}.${ext}
-        fetch_unpack $url/$archive
+        fetch_unpack $url/$archive "" "$GIFLIB_HASH"
         (cd $name_version \
             && make -j4 \
             && make install PREFIX=$BUILD_PREFIX)
@@ -320,7 +324,7 @@ function build_hdf5 {
     local hdf5_url=https://support.hdfgroup.org/releases/hdf5
     local short=$(echo $HDF5_VERSION | awk -F "." '{printf "v%d_%d", $1, $2}')
     local long=$(echo $HDF5_VERSION | awk -F "." '{printf "v%d_%d_%d", $1, $2, $3}')
-    fetch_unpack $hdf5_url/$short/$long/downloads/hdf5-$HDF5_VERSION.tar.gz
+    fetch_unpack $hdf5_url/$short/$long/downloads/hdf5-$HDF5_VERSION.tar.gz "" "$HDF5_HASH"
     (cd hdf5-$HDF5_VERSION \
         && export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$BUILD_PREFIX/lib \
         && ./configure --with-szlib=$BUILD_PREFIX --prefix=$BUILD_PREFIX \
@@ -335,7 +339,7 @@ function build_libaec {
     local root_name=libaec-1.0.4
     local tar_name=${root_name}.tar.gz
     # Note URL will change for each version
-    fetch_unpack https://gitlab.dkrz.de/k202009/libaec/uploads/ea0b7d197a950b0c110da8dfdecbb71f/${tar_name}
+    fetch_unpack https://gitlab.dkrz.de/k202009/libaec/uploads/ea0b7d197a950b0c110da8dfdecbb71f/${tar_name} "" "$LIBAEC_HASH"
     (cd $root_name \
         && ./configure --prefix=$BUILD_PREFIX $HOST_CONFIGURE_FLAGS \
         && make -j4 \
@@ -346,7 +350,7 @@ function build_libaec {
 function build_blosc {
     if [ -e blosc-stamp ]; then return; fi
     local cmake=$(get_modern_cmake)
-    fetch_unpack https://github.com/Blosc/c-blosc/archive/v${BLOSC_VERSION}.tar.gz
+    fetch_unpack https://github.com/Blosc/c-blosc/archive/v${BLOSC_VERSION}.tar.gz "" "$BLOSC_HASH"
     (cd c-blosc-${BLOSC_VERSION} \
         && $cmake -DCMAKE_INSTALL_PREFIX=$BUILD_PREFIX -DCMAKE_INSTALL_LIBDIR=$BUILD_PREFIX/lib -DCMAKE_INSTALL_NAME_DIR=$BUILD_PREFIX/lib $HOST_CMAKE_FLAGS . \
         && make -j4 \
@@ -360,7 +364,7 @@ function build_snappy {
 
 function build_lzo {
     if [ -e lzo-stamp ]; then return; fi
-    fetch_unpack https://www.oberhumer.com/opensource/lzo/download/lzo-${LZO_VERSION}.tar.gz
+    fetch_unpack https://www.oberhumer.com/opensource/lzo/download/lzo-${LZO_VERSION}.tar.gz "" "$LZO_HASH"
     (cd lzo-${LZO_VERSION} \
         && ./configure --prefix=$BUILD_PREFIX --enable-shared $HOST_CONFIGURE_FLAGS \
         && make -j4 \
@@ -381,7 +385,7 @@ function build_curl {
         flags="$flags --with-ssl"
         build_openssl
     fi
-    fetch_unpack https://curl.haxx.se/download/curl-${CURL_VERSION}.tar.gz
+    fetch_unpack https://curl.haxx.se/download/curl-${CURL_VERSION}.tar.gz "" "$CURL_HASH"
     (cd curl-${CURL_VERSION} \
         && if [ -z "$IS_MACOS" ]; then \
         LIBS=-ldl ./configure $flags; else \
@@ -391,24 +395,9 @@ function build_curl {
     touch curl-stamp
 }
 
-function check_sha256sum {
-    local fname=$1
-    if [ -z "$fname" ]; then echo "Need path"; exit 1; fi
-    local sha256=$2
-    if [ -z "$sha256" ]; then echo "Need SHA256 hash"; exit 1; fi
-    echo "${sha256}  ${fname}" > ${fname}.sha256
-    if [ -n "$IS_MACOS" ]; then
-        shasum -a 256 -c ${fname}.sha256
-    else
-        sha256sum -c ${fname}.sha256
-    fi
-    rm ${fname}.sha256
-}
-
 function build_openssl {
     if [ -e openssl-stamp ]; then return; fi
-    fetch_unpack ${OPENSSL_DOWNLOAD_URL}/${OPENSSL_ROOT}.tar.gz
-    check_sha256sum $ARCHIVE_SDIR/${OPENSSL_ROOT}.tar.gz ${OPENSSL_HASH}
+    fetch_unpack ${OPENSSL_DOWNLOAD_URL}/${OPENSSL_ROOT}.tar.gz "" "$OPENSSL_HASH"
     (cd ${OPENSSL_ROOT} \
         && ./config no-ssl2 no-shared -fPIC --prefix=$BUILD_PREFIX \
         && make -j4 \
@@ -420,7 +409,7 @@ function build_netcdf {
     if [ -e netcdf-stamp ]; then return; fi
     build_hdf5
     build_curl
-    fetch_unpack https://github.com/Unidata/netcdf-c/archive/v${NETCDF_VERSION}.tar.gz
+    fetch_unpack https://github.com/Unidata/netcdf-c/archive/v${NETCDF_VERSION}.tar.gz "" "$NETCDF_HASH"
     (cd netcdf-c-${NETCDF_VERSION} \
         && ./configure --prefix=$BUILD_PREFIX --enable-dap $HOST_CONFIGURE_FLAGS \
         && make -j4 \
@@ -543,7 +532,7 @@ function build_cfitsio {
     else
         # cannot use build_simple because cfitsio has no dash between name and version
         local cfitsio_name_ver=cfitsio${CFITSIO_VERSION}
-        fetch_unpack https://heasarc.gsfc.nasa.gov/FTP/software/fitsio/c/${cfitsio_name_ver}.tar.gz
+        fetch_unpack https://heasarc.gsfc.nasa.gov/FTP/software/fitsio/c/${cfitsio_name_ver}.tar.gz "" "$CFITSIO_HASH"
         (cd cfitsio \
             && ./configure --prefix=$BUILD_PREFIX $HOST_CONFIGURE_FLAGS \
             && make shared && make install)
